@@ -6,61 +6,134 @@
     <title>Photo Booth Gallery</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <style>
-        body { font-family: Arial, sans-serif; text-align: center; background-color: #f4f4f4; padding: 20px; }
-        h1 { color: #333; }
-        #loadingText { font-size: 18px; color: #666; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            text-align: center; 
+            background-color: #f0f2f5; 
+            margin: 0; 
+            padding: 20px; 
+        }
         
-        /* Grid Layout para magmukhang totoong gallery */
-        .gallery-container {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-            gap: 20px;
+        h1 { color: #1a1a1a; margin-bottom: 5px; }
+        .back-link { display: inline-block; margin-bottom: 20px; color: #0066cc; text-decoration: none; font-weight: bold; }
+        .back-link:hover { text-decoration: underline; }
+        
+        #loadingText { font-size: 18px; color: #666; font-style: italic; }
+        
+        /* Scrollable Wrapper para hindi humaba ang buong page */
+        .gallery-wrapper {
+            max-height: 75vh;
+            overflow-y: auto;
+            background: #ffffff;
+            border-radius: 15px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
             padding: 20px;
             max-width: 1200px;
             margin: 0 auto;
+            border: 1px solid #e1e1e1;
+        }
+
+        /* Grid Layout para pantay-pantay */
+        .gallery-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 20px;
         }
 
         /* Disenyo ng bawat picture card */
         .card {
-            background: white;
+            background: #fafafa;
             padding: 15px;
-            border-radius: 10px;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            border-radius: 12px;
+            border: 1px solid #eaeaea;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
             display: flex;
             flex-direction: column;
             align-items: center;
+            transition: transform 0.2s;
         }
+        .card:hover { transform: scale(1.02); }
 
-        .card img {
+        /* Para pantay-pantay ang size ng pictures */
+        .card img.photo {
             width: 100%;
-            border-radius: 5px;
-            border: 2px solid #ddd;
-            margin-bottom: 15px;
+            height: 200px; /* Fixed height para pantay lahat */
+            object-fit: cover; /* Para hindi ma-stretch, ic-crop ng maayos */
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
         }
 
-        .qr-code {
+        .date-text {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 15px;
+            width: 100%;
+        }
+
+        /* Buttons Styling */
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            width: 100%;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 8px 12px;
+            font-size: 13px;
+            cursor: pointer;
+            border: none;
+            border-radius: 5px;
+            color: white;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        .btn-qr { background-color: #007bff; }
+        .btn-qr:hover { background-color: #0056b3; }
+        
+        .btn-print { background-color: #28a745; }
+        .btn-print:hover { background-color: #1e7e34; }
+        
+        .btn-delete { background-color: #dc3545; }
+        .btn-delete:hover { background-color: #a71d2a; }
+
+        /* QR Code Container - Nakatago by default */
+        .qr-container {
+            margin-top: 15px;
+            display: none; /* Nakatago para malinis */
             padding: 10px;
             background: white;
-            border: 1px solid #eee;
-            border-radius: 5px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
         }
+
+        /* Custom Scrollbar design */
+        .gallery-wrapper::-webkit-scrollbar { width: 8px; }
+        .gallery-wrapper::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px; }
+        .gallery-wrapper::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 10px; }
+        .gallery-wrapper::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
     </style>
 </head>
 <body>
 
     <h1>🖼️ Mga Kuha sa Photo Booth</h1>
-    <p><a href="index.html">⬅️ Bumalik sa Camera</a></p>
+    <a href="index.html" class="back-link">⬅️ Bumalik sa Camera</a>
 
     <p id="loadingText">Kinukuha ang mga pictures mula sa Firebase...</p>
     
-    <div id="gallery" class="gallery-container"></div>
+    <div class="gallery-wrapper">
+        <div id="gallery" class="gallery-container"></div>
+    </div>
 
     <script type="module">
-        // 1. IMPORT FIREBASE MODULES (Kasama na ang listAll)
+        // 1. IMPORT FIREBASE MODULES (Idinagdag ang getMetadata at deleteObject)
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-        import { getStorage, ref, listAll, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
+        import { getStorage, ref, listAll, getDownloadURL, getMetadata, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 
-        // 2. FIREBASE CONFIGURATION MO
+        // 2. FIREBASE CONFIGURATION
         const firebaseConfig = {
             apiKey: "AIzaSyDrTbjnBeyNTQZU3hkaGfnXESvOKaQBIKk",
             authDomain: "photobooth-d94d3.firebaseapp.com",
@@ -77,58 +150,151 @@
         const galleryDiv = document.getElementById('gallery');
         const loadingText = document.getElementById('loadingText');
 
-        // 3. FUNCTION PARA KUNIN LAHAT NG PICTURES
+        // 3. FUNCTION PARA KUNIN AT I-DISPLAY ANG PICTURES
         async function loadGallery() {
-            // Ituro sa "photos" folder ng Storage mo
             const listRef = ref(storage, 'photos/');
+            galleryDiv.innerHTML = ""; // I-clear muna
+            loadingText.style.display = "block";
 
             try {
-                // Kunin ang listahan ng lahat ng files
                 const res = await listAll(listRef);
-                loadingText.style.display = "none"; // Itago ang loading text
-
+                
                 if (res.items.length === 0) {
-                    galleryDiv.innerHTML = "<p>Wala pang pictures na nai-upload.</p>";
+                    loadingText.style.display = "none";
+                    galleryDiv.innerHTML = "<p style='grid-column: 1/-1;'>Wala pang pictures na nai-upload.</p>";
                     return;
                 }
 
-                // I-loop ang bawat picture na nakita
-                res.items.forEach(async (itemRef) => {
-                    // Kunin ang totoong URL ng picture
-                    const url = await getDownloadURL(itemRef);
+                loadingText.innerText = "Inaayos ang mga picture at petsa...";
 
-                    // Gumawa ng HTML Element (Card) para sa picture
+                // Kunin lahat ng URL at Dates nang sabay-sabay
+                const photoData = await Promise.all(res.items.map(async (itemRef) => {
+                    const url = await getDownloadURL(itemRef);
+                    const meta = await getMetadata(itemRef);
+                    return { 
+                        ref: itemRef, 
+                        url: url, 
+                        date: new Date(meta.timeCreated) 
+                    };
+                }));
+
+                // I-sort mula pinakabago (Newest first)
+                photoData.sort((a, b) => b.date - a.date);
+
+                loadingText.style.display = "none";
+
+                // Gawan ng HTML ang bawat picture
+                photoData.forEach((data) => {
                     const card = document.createElement('div');
                     card.className = 'card';
 
-                    // Ilagay ang picture sa card
+                    // Picture
                     const img = document.createElement('img');
-                    img.src = url;
-                    card.appendChild(img);
+                    img.className = 'photo';
+                    img.src = data.url;
 
-                    // Gumawa ng lalagyan para sa QR Code
-                    const qrDiv = document.createElement('div');
-                    qrDiv.className = 'qr-code';
-                    card.appendChild(qrDiv);
-
-                    // Ilagay ang card sa gallery container
-                    galleryDiv.appendChild(card);
-
-                    // I-generate ang QR Code sa loob ng card na ito
-                    new QRCode(qrDiv, {
-                        text: url,
-                        width: 120,
-                        height: 120
+                    // Petsa format: "March 25, 2026, 2:30 PM"
+                    const dateText = document.createElement('div');
+                    dateText.className = 'date-text';
+                    dateText.innerText = data.date.toLocaleDateString('en-US', { 
+                        year: 'numeric', month: 'long', day: 'numeric', 
+                        hour: '2-digit', minute: '2-digit' 
                     });
+
+                    // Buttons Group
+                    const btnGroup = document.createElement('div');
+                    btnGroup.className = 'btn-group';
+
+                    const qrBtn = document.createElement('button');
+                    qrBtn.className = 'btn-qr';
+                    qrBtn.innerText = '📷 QR Code';
+
+                    const printBtn = document.createElement('button');
+                    printBtn.className = 'btn-print';
+                    printBtn.innerText = '🖨️ Print';
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.className = 'btn-delete';
+                    deleteBtn.innerText = '🗑️ Delete';
+
+                    // QR Container (Nakatago by default)
+                    const qrDiv = document.createElement('div');
+                    qrDiv.className = 'qr-container';
+                    
+                    // Generate QR Code once
+                    new QRCode(qrDiv, { text: data.url, width: 100, height: 100 });
+
+                    // -- MGA FUNCTIONS NG BUTTONS --
+
+                    // Toggle QR
+                    qrBtn.onclick = () => {
+                        if (qrDiv.style.display === "none" || qrDiv.style.display === "") {
+                            qrDiv.style.display = "block";
+                        } else {
+                            qrDiv.style.display = "none";
+                        }
+                    };
+
+                    // Print Function
+                    printBtn.onclick = () => {
+                        const printWindow = window.open('', '_blank');
+                        printWindow.document.write(`
+                            <html>
+                            <head>
+                                <title>Print Photo</title>
+                                <style>
+                                    body { font-family: Arial, sans-serif; text-align: center; margin: 20px; }
+                                    img.main-photo { max-width: 100%; max-height: 70vh; border: 2px solid #000; margin-bottom: 20px; }
+                                    .qr-box { display: flex; flex-direction: column; align-items: center; }
+                                    p { font-size: 14px; color: #555; }
+                                </style>
+                            </head>
+                            <body>
+                                <img class="main-photo" src="${data.url}" />
+                                <div class="qr-box">
+                                    ${qrDiv.innerHTML}
+                                    <p>Scan to download</p>
+                                    <p>${dateText.innerText}</p>
+                                </div>
+                                <script>
+                                    setTimeout(() => { window.print(); window.close(); }, 500);
+                                <\/script>
+                            </body>
+                            </html>
+                        `);
+                    };
+
+                    // Delete Function
+                    deleteBtn.onclick = async () => {
+                        const confirmDelete = confirm("Sigurado ka bang gusto mong burahin ang picture na ito?");
+                        if (confirmDelete) {
+                            try {
+                                deleteBtn.innerText = "Bura...";
+                                await deleteObject(data.ref);
+                                alert("Nabura na ang picture!");
+                                card.remove(); // Tanggalin sa screen ang card
+                            } catch (error) {
+                                console.error(error);
+                                alert("May error sa pagbura. (Siguraduhing allowed ang DELETE sa Firebase Storage Rules mo)");
+                                deleteBtn.innerText = '🗑️ Delete';
+                            }
+                        }
+                    };
+
+                    // I-assemble ang card
+                    btnGroup.append(qrBtn, printBtn, deleteBtn);
+                    card.append(img, dateText, btnGroup, qrDiv);
+                    galleryDiv.appendChild(card);
                 });
 
             } catch (error) {
-                console.error("Error sa pag-load ng gallery:", error);
+                console.error("Error sa pag-load:", error);
                 loadingText.innerText = "May error sa pagkuha ng pictures. Check console.";
+                loadingText.style.display = "block";
             }
         }
 
-        // Patakbuhin ang function pagkabukas ng page
+        // Patakbuhin
         loadGallery();
     </script>
 </body>
