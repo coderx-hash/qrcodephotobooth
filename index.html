@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo Booth Gallery</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; background-color: #f4f4f4; padding: 20px; }
+        h1 { color: #333; }
+        #loadingText { font-size: 18px; color: #666; }
+        
+        /* Grid Layout para magmukhang totoong gallery */
+        .gallery-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 20px;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* Disenyo ng bawat picture card */
+        .card {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .card img {
+            width: 100%;
+            border-radius: 5px;
+            border: 2px solid #ddd;
+            margin-bottom: 15px;
+        }
+
+        .qr-code {
+            padding: 10px;
+            background: white;
+            border: 1px solid #eee;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🖼️ Mga Kuha sa Photo Booth</h1>
+    <p><a href="index.html">⬅️ Bumalik sa Camera</a></p>
+
+    <p id="loadingText">Kinukuha ang mga pictures mula sa Firebase...</p>
+    
+    <div id="gallery" class="gallery-container"></div>
+
+    <script type="module">
+        // 1. IMPORT FIREBASE MODULES (Kasama na ang listAll)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getStorage, ref, listAll, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
+
+        // 2. FIREBASE CONFIGURATION MO
+        const firebaseConfig = {
+            apiKey: "AIzaSyDrTbjnBeyNTQZU3hkaGfnXESvOKaQBIKk",
+            authDomain: "photobooth-d94d3.firebaseapp.com",
+            projectId: "photobooth-d94d3",
+            storageBucket: "photobooth-d94d3.firebasestorage.app",
+            messagingSenderId: "557746814376",
+            appId: "1:557746814376:web:fb4e9379767db0c39ab19d",
+            measurementId: "G-LLHNVJHNBD"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const storage = getStorage(app);
+
+        const galleryDiv = document.getElementById('gallery');
+        const loadingText = document.getElementById('loadingText');
+
+        // 3. FUNCTION PARA KUNIN LAHAT NG PICTURES
+        async function loadGallery() {
+            // Ituro sa "photos" folder ng Storage mo
+            const listRef = ref(storage, 'photos/');
+
+            try {
+                // Kunin ang listahan ng lahat ng files
+                const res = await listAll(listRef);
+                loadingText.style.display = "none"; // Itago ang loading text
+
+                if (res.items.length === 0) {
+                    galleryDiv.innerHTML = "<p>Wala pang pictures na nai-upload.</p>";
+                    return;
+                }
+
+                // I-loop ang bawat picture na nakita
+                res.items.forEach(async (itemRef) => {
+                    // Kunin ang totoong URL ng picture
+                    const url = await getDownloadURL(itemRef);
+
+                    // Gumawa ng HTML Element (Card) para sa picture
+                    const card = document.createElement('div');
+                    card.className = 'card';
+
+                    // Ilagay ang picture sa card
+                    const img = document.createElement('img');
+                    img.src = url;
+                    card.appendChild(img);
+
+                    // Gumawa ng lalagyan para sa QR Code
+                    const qrDiv = document.createElement('div');
+                    qrDiv.className = 'qr-code';
+                    card.appendChild(qrDiv);
+
+                    // Ilagay ang card sa gallery container
+                    galleryDiv.appendChild(card);
+
+                    // I-generate ang QR Code sa loob ng card na ito
+                    new QRCode(qrDiv, {
+                        text: url,
+                        width: 120,
+                        height: 120
+                    });
+                });
+
+            } catch (error) {
+                console.error("Error sa pag-load ng gallery:", error);
+                loadingText.innerText = "May error sa pagkuha ng pictures. Check console.";
+            }
+        }
+
+        // Patakbuhin ang function pagkabukas ng page
+        loadGallery();
+    </script>
+</body>
+</html>
