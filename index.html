@@ -78,8 +78,8 @@
         /* Grid Layout */
         .gallery-container {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-            gap: 20px;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 25px;
         }
 
         /* Picture Card */
@@ -88,22 +88,26 @@
             padding: 15px;
             border-radius: 12px;
             border: 1px solid #eaeaea;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
             display: flex;
             flex-direction: column;
             align-items: center;
             transition: transform 0.2s;
         }
-        .card:hover { transform: scale(1.02); }
+        .card:hover { transform: scale(1.01); box-shadow: 0 4px 12px rgba(0,0,0,0.12); }
 
+        /* Mismong Picture - Pwedeng i-click */
         .card img.photo {
             width: 100%;
-            height: 200px; /* Pantay-pantay height */
+            height: 220px; /* Pantay-pantay height */
             object-fit: cover; /* Walang ma-st-stretch */
             border-radius: 8px;
             margin-bottom: 10px;
             border: 1px solid #ddd;
+            cursor: pointer; /* May pointer para alam na clickable */
+            transition: opacity 0.2s;
         }
+        .card img.photo:hover { opacity: 0.85; } /* Hover effect sa image */
 
         .date-text {
             font-size: 12px;
@@ -113,42 +117,65 @@
         }
 
         /* Buttons Styling */
-        .btn-group {
+        .action-section {
+            width: 100%;
+            margin-bottom: 10px;
             display: flex;
+            flex-direction: column;
             gap: 8px;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 6px;
             width: 100%;
             justify-content: center;
-            flex-wrap: wrap;
         }
 
         button.action-btn {
-            padding: 8px 12px;
-            font-size: 13px;
+            flex: 1;
+            padding: 8px 5px;
+            font-size: 12px;
             cursor: pointer;
             border: none;
             border-radius: 5px;
             color: white;
             font-weight: bold;
             transition: background 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
         }
 
-        .btn-qr { background-color: #007bff; }
-        .btn-qr:hover { background-color: #0056b3; }
+        /* Button Colors */
+        .btn-save { background-color: #007bff; }
+        .btn-save:hover { background-color: #0056b3; }
         
         .btn-print { background-color: #28a745; }
         .btn-print:hover { background-color: #1e7e34; }
         
+        .btn-qr { background-color: #6c757d; }
+        .btn-qr:hover { background-color: #5a6268; }
+
         .btn-delete { background-color: #dc3545; }
         .btn-delete:hover { background-color: #a71d2a; }
 
         /* QR Code Container */
         .qr-container {
-            margin-top: 15px;
+            margin-top: 10px;
             display: none;
-            padding: 10px;
+            padding: 15px;
             background: white;
-            border: 1px solid #ddd;
+            border: 1px dashed #ccc;
             border-radius: 8px;
+            width: 90%;
+        }
+
+        .qr-canvas-holder {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 10px;
         }
 
         /* Scrollbar design */
@@ -156,6 +183,41 @@
         .gallery-wrapper::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px; }
         .gallery-wrapper::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 10px; }
         .gallery-wrapper::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
+
+        /* --- FULL IMAGE MODAL (Lalaki ang picture pag kinlick) --- */
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 1000; 
+            left: 0; 
+            top: 0; 
+            width: 100%; 
+            height: 100%; 
+            background-color: rgba(0,0,0,0.85); /* Dark background */
+            align-items: center; 
+            justify-content: center;
+        }
+        
+        .modal-content {
+            max-width: 90%; 
+            max-height: 90%; 
+            border-radius: 10px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+            border: 3px solid white;
+        }
+        
+        .close-modal {
+            position: absolute; 
+            top: 20px; 
+            right: 35px; 
+            color: white; 
+            font-size: 40px; 
+            font-weight: bold; 
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+        
+        .close-modal:hover { color: #ff6b6b; }
     </style>
 </head>
 <body>
@@ -177,6 +239,11 @@
         </div>
     </div>
 
+    <div id="imageModal" class="modal">
+        <span class="close-modal" id="closeModal">&times;</span>
+        <img class="modal-content" id="fullSizeImage">
+    </div>
+
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
         import { getStorage, ref, listAll, getDownloadURL, getMetadata, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
@@ -194,17 +261,49 @@
         const app = initializeApp(firebaseConfig);
         const storage = getStorage(app);
 
+        // UI Elements
         const introScreen = document.getElementById('intro-screen');
         const mainGallery = document.getElementById('main-gallery');
         const startBtn = document.getElementById('start-btn');
         const galleryDiv = document.getElementById('gallery');
         const loadingText = document.getElementById('loadingText');
 
+        // Modal Elements
+        const imageModal = document.getElementById('imageModal');
+        const fullSizeImage = document.getElementById('fullSizeImage');
+        const closeModal = document.getElementById('closeModal');
+
+        // Isara ang Modal kapag kinlick ang X o yung labas ng image
+        closeModal.onclick = () => imageModal.style.display = "none";
+        window.onclick = (e) => {
+            if (e.target === imageModal) {
+                imageModal.style.display = "none";
+            }
+        };
+
         // Logic para sa Start Button
         startBtn.addEventListener('click', () => {
-            introScreen.style.display = 'none'; // Itago ang intro
-            mainGallery.style.display = 'block'; // Ipakita ang gallery
+            introScreen.style.display = 'none';
+            mainGallery.style.display = 'block';
         });
+
+        // Force Download function
+        async function downloadImage(url, filename) {
+            try {
+                const response = await fetch(url);
+                const blob = await response.blob();
+                const blobUrl = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                window.URL.revokeObjectURL(blobUrl);
+            } catch (error) {
+                window.open(url, '_blank');
+            }
+        }
 
         async function loadGallery() {
             const listRef = ref(storage, 'photos/');
@@ -228,11 +327,12 @@
                     return { 
                         ref: itemRef, 
                         url: url, 
-                        date: new Date(meta.timeCreated) 
+                        date: new Date(meta.timeCreated),
+                        name: itemRef.name
                     };
                 }));
 
-                // I-sort mula pinakabago (Newest first)
+                // Sort: Newest first
                 photoData.sort((a, b) => b.date - a.date);
 
                 loadingText.style.display = "none";
@@ -241,73 +341,128 @@
                     const card = document.createElement('div');
                     card.className = 'card';
 
+                    // PICTURE ELEMENT
                     const img = document.createElement('img');
                     img.className = 'photo';
                     img.src = data.url;
+                    img.title = "Click para palakihin"; // Tooltip
+
+                    // PAG-CLICK NG PICTURE, BUBUKAS ANG MODAL
+                    img.onclick = () => {
+                        imageModal.style.display = "flex";
+                        fullSizeImage.src = data.url;
+                    };
 
                     const dateText = document.createElement('div');
                     dateText.className = 'date-text';
                     dateText.innerText = data.date.toLocaleDateString('en-US', { 
-                        year: 'numeric', month: 'long', day: 'numeric', 
+                        year: 'numeric', month: 'short', day: 'numeric', 
                         hour: '2-digit', minute: '2-digit' 
                     });
 
-                    const btnGroup = document.createElement('div');
-                    btnGroup.className = 'btn-group';
+                    // --- ACTION SECTION FOR PHOTO ---
+                    const photoActions = document.createElement('div');
+                    photoActions.className = 'action-section';
+                    
+                    const photoBtnRow = document.createElement('div');
+                    photoBtnRow.className = 'btn-row';
 
-                    const qrBtn = document.createElement('button');
-                    qrBtn.className = 'action-btn btn-qr';
-                    qrBtn.innerText = '📷 QR Code';
+                    const savePhotoBtn = document.createElement('button');
+                    savePhotoBtn.className = 'action-btn btn-save';
+                    savePhotoBtn.innerText = '⬇️ Save';
 
-                    const printBtn = document.createElement('button');
-                    printBtn.className = 'action-btn btn-print';
-                    printBtn.innerText = '🖨️ Print';
+                    const printPhotoBtn = document.createElement('button');
+                    printPhotoBtn.className = 'action-btn btn-print';
+                    printPhotoBtn.innerText = '🖨️ Print';
+
+                    photoBtnRow.append(savePhotoBtn, printPhotoBtn);
+                    photoActions.appendChild(photoBtnRow);
+
+                    // --- ACTION SECTION FOR TOGGLE & DELETE ---
+                    const utilActions = document.createElement('div');
+                    utilActions.className = 'action-section';
+
+                    const utilBtnRow = document.createElement('div');
+                    utilBtnRow.className = 'btn-row';
+
+                    const qrToggleBtn = document.createElement('button');
+                    qrToggleBtn.className = 'action-btn btn-qr';
+                    qrToggleBtn.innerText = '📷 Show QR';
 
                     const deleteBtn = document.createElement('button');
                     deleteBtn.className = 'action-btn btn-delete';
                     deleteBtn.innerText = '🗑️ Delete';
 
-                    const qrDiv = document.createElement('div');
-                    qrDiv.className = 'qr-container';
-                    
-                    new QRCode(qrDiv, { text: data.url, width: 100, height: 100 });
+                    utilBtnRow.append(qrToggleBtn, deleteBtn);
+                    utilActions.appendChild(utilBtnRow);
 
-                    // Actions
-                    qrBtn.onclick = () => {
-                        qrDiv.style.display = (qrDiv.style.display === "none" || qrDiv.style.display === "") ? "block" : "none";
+                    // --- QR CODE CONTAINER ---
+                    const qrContainer = document.createElement('div');
+                    qrContainer.className = 'qr-container';
+                    
+                    const qrCanvasHolder = document.createElement('div');
+                    qrCanvasHolder.className = 'qr-canvas-holder';
+                    
+                    new QRCode(qrCanvasHolder, { text: data.url, width: 120, height: 120 });
+
+                    const qrBtnRow = document.createElement('div');
+                    qrBtnRow.className = 'btn-row';
+
+                    const saveQrBtn = document.createElement('button');
+                    saveQrBtn.className = 'action-btn btn-save';
+                    saveQrBtn.innerText = '⬇️ Save QR';
+
+                    const printQrBtn = document.createElement('button');
+                    printQrBtn.className = 'action-btn btn-print';
+                    printQrBtn.innerText = '🖨️ Print QR';
+
+                    qrBtnRow.append(saveQrBtn, printQrBtn);
+                    qrContainer.append(qrCanvasHolder, qrBtnRow);
+
+                    // --- BUTTON EVENT LISTENERS ---
+
+                    savePhotoBtn.onclick = () => {
+                        downloadImage(data.url, `PhotoBooth_${data.name}`);
                     };
 
-                    printBtn.onclick = () => {
+                    // PRINT PHOTO (COLORED SETTINGS ADDED)
+                    printPhotoBtn.onclick = () => {
                         const printWindow = window.open('', '_blank');
                         printWindow.document.write(`
                             <html>
                             <head>
                                 <title>Print Photo</title>
                                 <style>
-                                    body { font-family: Arial, sans-serif; text-align: center; margin: 20px; }
-                                    img.main-photo { max-width: 100%; max-height: 70vh; border: 2px solid #000; margin-bottom: 20px; }
-                                    .qr-box { display: flex; flex-direction: column; align-items: center; }
-                                    p { font-size: 14px; color: #555; margin: 5px 0; }
+                                    /* Ito ang nag-fo-force ng colored printing */
+                                    @media print {
+                                        * {
+                                            -webkit-print-color-adjust: exact !important;
+                                            print-color-adjust: exact !important;
+                                        }
+                                        body { background: white; }
+                                    }
                                 </style>
                             </head>
-                            <body>
-                                <img class="main-photo" src="${data.url}" />
-                                <div class="qr-box">
-                                    ${qrDiv.innerHTML}
-                                    <p>Scan to download</p>
-                                    <p>${dateText.innerText}</p>
-                                </div>
-                                <script>
-                                    setTimeout(() => { window.print(); window.close(); }, 500);
-                                <\/script>
+                            <body style="text-align:center; margin:0; padding: 20px;">
+                                <img src="${data.url}" style="max-width:100%; max-height:90vh; border:none;" onload="setTimeout(() => { window.print(); window.close(); }, 500);" />
                             </body>
                             </html>
                         `);
+                        printWindow.document.close();
+                    };
+
+                    qrToggleBtn.onclick = () => {
+                        if (qrContainer.style.display === "none" || qrContainer.style.display === "") {
+                            qrContainer.style.display = "block";
+                            qrToggleBtn.innerText = "❌ Hide QR";
+                        } else {
+                            qrContainer.style.display = "none";
+                            qrToggleBtn.innerText = "📷 Show QR";
+                        }
                     };
 
                     deleteBtn.onclick = async () => {
-                        const confirmDelete = confirm("Sigurado ka bang gusto mong burahin ang picture na ito?");
-                        if (confirmDelete) {
+                        if (confirm("Sigurado ka bang gusto mong burahin ang picture na ito?")) {
                             try {
                                 deleteBtn.innerText = "Bura...";
                                 await deleteObject(data.ref);
@@ -315,14 +470,52 @@
                                 card.remove();
                             } catch (error) {
                                 console.error(error);
-                                alert("May error sa pagbura. (Siguraduhing allowed ang DELETE sa Firebase Storage Rules mo)");
+                                alert("Error sa pagbura. Siguraduhing allowed ang DELETE sa Firebase Storage Rules.");
                                 deleteBtn.innerText = '🗑️ Delete';
                             }
                         }
                     };
 
-                    btnGroup.append(qrBtn, printBtn, deleteBtn);
-                    card.append(img, dateText, btnGroup, qrDiv);
+                    saveQrBtn.onclick = () => {
+                        const qrImg = qrCanvasHolder.querySelector('img');
+                        if (qrImg && qrImg.src) {
+                            const a = document.createElement('a');
+                            a.href = qrImg.src;
+                            a.download = `QRCode_${data.name}.png`;
+                            a.click();
+                        }
+                    };
+
+                    // PRINT QR CODE (COLORED SETTINGS ADDED)
+                    printQrBtn.onclick = () => {
+                        const qrImg = qrCanvasHolder.querySelector('img');
+                        if (qrImg && qrImg.src) {
+                            const printWindow = window.open('', '_blank');
+                            printWindow.document.write(`
+                                <html>
+                                <head>
+                                    <title>Print QR Code</title>
+                                    <style>
+                                        @media print {
+                                            * {
+                                                -webkit-print-color-adjust: exact !important;
+                                                print-color-adjust: exact !important;
+                                            }
+                                        }
+                                    </style>
+                                </head>
+                                <body style="text-align:center; margin-top:50px; font-family: Arial;">
+                                    <h2>Scan to View Photo</h2>
+                                    <img src="${qrImg.src}" style="width:250px; height:250px;" onload="setTimeout(() => { window.print(); window.close(); }, 500);" />
+                                </body>
+                                </html>
+                            `);
+                            printWindow.document.close();
+                        }
+                    };
+
+                    // Assemble the Card
+                    card.append(img, dateText, photoActions, utilActions, qrContainer);
                     galleryDiv.appendChild(card);
                 });
 
@@ -333,7 +526,7 @@
             }
         }
 
-        // I-load na agad ang pictures sa background para mabilis pag-click ng Start
+        // I-load ang pictures pagbukas ng site
         loadGallery();
     </script>
 </body>
